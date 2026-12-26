@@ -876,6 +876,7 @@ class SolarEdgeInverter:
         self._gpc_timeouts_count = 0
         self._apc_timeouts_count = 0
         self._edpc_timeouts_count = 0
+        self._sc_timeouts_count = 0
         self._use_status_vendor4 = False
         self._use_mmppt_units = False
         self.write_count = 0
@@ -1464,16 +1465,67 @@ class SolarEdgeInverter:
                     self.inverter_unit_id, self.storage_control_data
                 )
                 self.storage_control = True
+                self._sc_timeouts_count = 0
 
                 _log_component_fields(
                     f"I{self.inverter_unit_id}", self.storage_control_data
                 )
 
-            except ModbusExceptionError:
+                ir.async_delete_issue(
+                    self.hub.hass,
+                    DOMAIN,
+                    self._feature_timeout_issue_id("storage_control"),
+                )
+
+            except (IllegalDataAddressError, IllegalFunctionError):
                 self.storage_control = False
+                self._sc_timeouts_count = 0
                 _LOGGER.debug(
                     "I%s: storage control NOT available", self.inverter_unit_id
                 )
+
+            except ModbusExceptionError:
+                # The inverter rejected the read with a Modbus exception that is
+                # not a definitive "this feature does not exist", e.g. SERVER_
+                # DEVICE_FAILURE while it is in night standby. Treat it as
+                # transient and keep the entities available until it repeats,
+                # otherwise a single hiccup disables storage control until the
+                # next reload, since this block is skipped once it is False.
+                self._sc_timeouts_count += 1
+                give_up = self._sc_timeouts_count >= RetrySettings.FeatureProbeTimeouts
+
+                if give_up:
+                    self.storage_control = False
+                    self._sc_timeouts_count = 0
+                    ir.async_create_issue(
+                        self.hub.hass,
+                        DOMAIN,
+                        self._feature_timeout_issue_id("storage_control"),
+                        is_fixable=True,
+                        severity=ir.IssueSeverity.WARNING,
+                        translation_key="detect_timeout_storage_control",
+                        translation_placeholders={
+                            "device_id": str(self.inverter_unit_id),
+                            "host": self.hub.hub_host,
+                        },
+                        data={
+                            "entry_id": self.hub.entry_id,
+                            "inverter_unit_id": self.inverter_unit_id,
+                        },
+                    )
+                    _LOGGER.warning(
+                        "I%s: The inverter did not respond while reading data for "
+                        "Storage Controls. These entities will be unavailable.",
+                        self.inverter_unit_id,
+                    )
+                else:
+                    _LOGGER.debug(
+                        "I%s: storage control read failed (%s of %s times) before "
+                        "disabling.",
+                        self.inverter_unit_id,
+                        self._sc_timeouts_count,
+                        RetrySettings.FeatureProbeTimeouts,
+                    )
 
             except ModbusConnectionError as e:
                 raise ModbusConnectionError(

@@ -128,7 +128,11 @@ async def test_setup_finds_every_device(hass, connection):
     assert inverter_2.has_advanced_power_control is False
     assert inverter_2.has_enhanced_power_control is False
     assert inverter_2.has_site_limit_control is False
-    assert inverter_2.has_storage_control is False
+    # Unit 2 answers the storage control registers with SERVER_DEVICE_FAILURE (4),
+    # which is transient rather than a definitive "not supported", so it takes
+    # RetrySettings.FeatureProbeTimeouts consecutive failures before the feature
+    # is given up on. See tests/test_hub_feature_probe.py.
+    assert inverter_2.has_storage_control is None
 
     devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
     names = sorted(device.name for device in devices)

@@ -228,6 +228,17 @@
         }
       }
     },
+    "detect_timeout_storage_control": {
+      "title": "Storage Control Read Failure (Inverter {device_id})",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Storage Control Read Failure",
+            "description": "Inverter Device ID {device_id} at {host} rejected the reads for Storage Controls after several attempts. These entities are unavailable until this is resolved.\n\nThis often happens while the inverter is in night standby and recovers by itself. Confirm to try detecting this feature again on the next poll."
+          }
+        }
+      }
+    },
     "deprecated_yaml_modbus": {
       "title": "Modbus YAML Configuration No Longer Supported",
       "description": "The `modbus` section under `solaredge_modbus_multi` in `configuration.yaml` is no longer supported and is being ignored. Please remove it from your YAML configuration."
